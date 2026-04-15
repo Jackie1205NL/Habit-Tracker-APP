@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Tracker — Test App</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f4f6f9;
+      color: #333;
+      padding: 32px 16px;
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 16px; }
+    #status {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+      background: #e0e0e0;
+      color: #555;
+    }
+    #status.ok  { background: #d4edda; color: #155724; }
+    #status.err { background: #f8d7da; color: #721c24; }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      max-width: 480px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+    }
+    .add-row {
+      display: flex;
+      gap: 8px;
+    }
+    .add-row input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    .add-row button {
+      padding: 8px 16px;
+      background: #4a90e2;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .add-row button:hover { background: #357abd; }
+    #habit-list { list-style: none; margin-top: 16px; }
+    #habit-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    #habit-list li:last-child { border-bottom: none; }
+    #habit-list input[type="checkbox"] {
+      width: 18px; height: 18px;
+      accent-color: #4a90e2;
+      cursor: pointer;
+    }
+    .habit-name {
+      flex: 1;
+      font-size: 1rem;
+    }
+    .habit-name.done {
+      text-decoration: line-through;
+      color: #999;
+    }
+    .del-btn {
+      background: none;
+      border: none;
+      color: #cc4444;
+      cursor: pointer;
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .del-btn:hover { color: #991111; }
+    .empty { color: #aaa; font-size: 0.9rem; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Habit Tracker — Test App</h1>
+  <div id="status">Checking Netlify Function...</div>
+
+  <div class="card">
+    <div class="add-row">
+      <input type="text" id="new-habit" placeholder="New habit name..." />
+      <button id="add-btn">Add</button>
+    </div>
+    <ul id="habit-list"></ul>
+    <p class="empty" id="empty-msg" style="display:none">No habits yet. Add one above.</p>
+  </div>
+
+  <script>
+    const HABITS_KEY = 'habit-tracker-habits';
+    const DATE_KEY   = 'habit-tracker-date';
+
+    // --- Storage helpers ---
+    function loadHabits() {
+      try {
+        return JSON.parse(localStorage.getItem(HABITS_KEY) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+    function saveHabits(habits) {
+      try { localStorage.setItem(HABITS_KEY, JSON.stringify(habits)); }
+      catch (e) { alert('localStorage unavailable — data will not persist.'); }
+    }
+    function today() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    // --- Daily reset ---
+    function maybeDailyReset(habits) {
+      const stored = localStorage.getItem(DATE_KEY);
+      const now = today();
+      if (stored !== now) {
+        habits.forEach(h => h.doneToday = false);
+        localStorage.setItem(DATE_KEY, now);
+      }
+      return habits;
+    }
+
+    // --- Render ---
+    function render() {
+      const habits = loadHabits();
+      const list = document.getElementById('habit-list');
+      const empty = document.getElementById('empty-msg');
+      list.innerHTML = '';
+      empty.style.display = habits.length === 0 ? 'block' : 'none';
+      habits.forEach(h => {
+        const li = document.createElement('li');
+        li.innerHTML = `
+          <input type="checkbox" data-id="${h.id}" ${h.doneToday ? 'checked' : ''} />
+          <span class="habit-name ${h.doneToday ? 'done' : ''}">${escHtml(h.name)}</span>
+          <button class="del-btn" data-id="${h.id}" title="Delete">&#x2715;</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    function escHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    // --- Event handlers ---
+    document.getElementById('add-btn').addEventListener('click', () => {
+      const input = document.getElementById('new-habit');
+      const name = input.value.trim();
+      if (!name) return;
+      const habits = loadHabits();
+      habits.push({ id: Date.now().toString(), name, doneToday: false });
+      saveHabits(habits);
+      input.value = '';
+      render();
+    });
+
+    document.getElementById('new-habit').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('add-btn').click();
+    });
+
+    document.getElementById('habit-list').addEventListener('change', e => {
+      if (e.target.type !== 'checkbox') return;
+      const id = e.target.dataset.id;
+      const habits = loadHabits();
+      const h = habits.find(x => x.id === id);
+      if (h) h.doneToday = e.target.checked;
+      saveHabits(habits);
+      render();
+    });
+
+    document.getElementById('habit-list').addEventListener('click', e => {
+      if (!e.target.classList.contains('del-btn')) return;
+      const id = e.target.dataset.id;
+      const habits = loadHabits().filter(x => x.id !== id);
+      saveHabits(habits);
+      render();
+    });
+
+    // --- Health check ---
+    async function checkHealth() {
+      const el = document.getElementById('status');
+      try {
+        const res = await fetch('/.netlify/functions/health');
+        const data = await res.json();
+        if (data.status === 'ok') {
+          el.textContent = 'Netlify Function: OK';
+          el.className = 'ok';
+        } else {
+          throw new Error('Unexpected response');
+        }
+      } catch (err) {
+        el.textContent = 'Netlify Function: unreachable';
+        el.className = 'err';
+      }
+    }
+
+    // --- Init ---
+    document.addEventListener('DOMContentLoaded', () => {
+      const habits = maybeDailyReset(loadHabits());
+      saveHabits(habits);
+      render();
+      checkHealth();
+    });
+  </script>
+</body>
+</html>
